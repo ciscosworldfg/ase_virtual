@@ -66,6 +66,13 @@ const SLOW_COMMANDS = [
   "0101",
 ];
 
+/** Explicit allowlist: adapter setup and OBD-II read operations only. */
+const READ_ONLY_COMMANDS = new Set(
+  [...INIT_COMMANDS, ...FAST_COMMANDS, ...SLOW_COMMANDS, "03", "07"].map((command) =>
+    command.replace(/\\s+/g, "").toUpperCase(),
+  ),
+);
+
 export const DTC_DESCRIPTIONS: Record<string, string> = {
   P0100: "Mass or Volume Air Flow Circuit Malfunction",
   P0101: "Mass or Volume Air Flow Circuit Range / Performance",
@@ -371,8 +378,12 @@ export class Elm327Client {
     });
   }
 
-  /** Raw write of an AT / OBD command string. */
+  /** Send only adapter setup or explicitly allowlisted read-only OBD-II commands. */
   async send(command: string) {
+    const normalized = command.replace(/\\s+/g, "").toUpperCase();
+    if (!READ_ONLY_COMMANDS.has(normalized)) {
+      throw new Error(`Blocked non-read-only adapter command: ${normalized || "(empty)"}`);
+    }
     const request = this.chain.then(() => this.exchange(command));
     this.chain = request.catch(() => undefined);
     return request;
@@ -506,10 +517,6 @@ export class Elm327Client {
         return `43 ${encodeDtcs(this.simFaults)}`;
       case "07":
         return `47 ${encodeDtcs(this.simPending)}`;
-      case "04":
-        this.simFaults = [];
-        this.simPending = [];
-        return "44";
       default:
         return "OK";
     }
@@ -569,38 +576,6 @@ export class Elm327Client {
       if (/NO DATA|\?/.test(pending)) this.mergeCodes([], "pending");
       await this.send("0101");
       return this.troubleCodes;
-    } finally {
-      if (this.status === "connected") this.startPolling();
-    }
-  }
-
-  /** Mode 04 — clear stored DTCs and turn off the MIL, then re-read the ECM. */
-  async clearTroubleCodes() {
-    this.stopPolling();
-    try {
-      const raw = await this.send("04");
-      if (!hexBytes(raw.toUpperCase()).includes("44"))
-        throw new Error("ECU did not confirm clearing. Codes were not marked cleared.");
-      const stored = await this.send("03");
-      if (/NO DATA|\\?/.test(stored.toUpperCase())) {
-        this.mergeCodes([], "stored");
-      } else if (!hexBytes(stored.toUpperCase()).includes("43")) {
-        throw new Error(
-          "ECU confirmed the clear but did not confirm the follow-up stored-code scan.",
-        );
-      } else {
-        const storedBytes = hexBytes(stored.toUpperCase());
-        this.mergeCodes(decodeDtcBytes(storedBytes.slice(storedBytes.indexOf("43") + 1)), "stored");
-      }
-      const pending = await this.send("07");
-      const pendingBytes = hexBytes(pending.toUpperCase());
-      if (pendingBytes.includes("47"))
-        this.mergeCodes(
-          decodeDtcBytes(pendingBytes.slice(pendingBytes.indexOf("47") + 1)),
-          "pending",
-        );
-      else if (/NO DATA|\?/.test(pending.toUpperCase())) this.mergeCodes([], "pending");
-      await this.send("0101");
     } finally {
       if (this.status === "connected") this.startPolling();
     }
