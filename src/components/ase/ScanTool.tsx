@@ -17,8 +17,6 @@ export function ScanTool({
   onUse: () => void;
 }) {
   const [tab, setTab] = useState<"codes" | "freeze" | "live">("codes");
-  const [cleared, setCleared] = useState(false);
-  const [confirming, setConfirming] = useState(false);
   const [history, setHistory] = useState<{ t: number; stft: number; ltft: number; rpm: number }[]>(
     [],
   );
@@ -62,24 +60,6 @@ export function ScanTool({
     setElmBusy(true);
     try {
       await elm.readTroubleCodes();
-    } catch (error) {
-      elm.lastError = error instanceof Error ? error.message : String(error);
-      setElmRevision((v) => v + 1);
-    } finally {
-      setElmBusy(false);
-    }
-  };
-
-  const clearElmCodes = async () => {
-    if (
-      !window.confirm(
-        "Clear diagnostic trouble codes from the vehicle ECU? This can erase freeze-frame evidence and does not repair the cause.",
-      )
-    )
-      return;
-    setElmBusy(true);
-    try {
-      await elm.clearTroubleCodes();
     } catch (error) {
       elm.lastError = error instanceof Error ? error.message : String(error);
       setElmRevision((v) => v + 1);
@@ -165,13 +145,6 @@ export function ScanTool({
               </button>
               <button
                 disabled={elmBusy}
-                onClick={() => void clearElmCodes()}
-                className="rounded-sm border border-destructive/50 px-3 py-2 text-xs font-semibold text-destructive hover:bg-destructive/10 disabled:opacity-50"
-              >
-                Clear ECU codes…
-              </button>
-              <button
-                disabled={elmBusy}
                 onClick={() => void elm.disconnect()}
                 className="inline-flex items-center gap-2 rounded-sm border border-border px-3 py-2 text-xs font-semibold hover:bg-accent disabled:opacity-50"
               >
@@ -244,8 +217,7 @@ export function ScanTool({
                 </div>
               )}
               <p className="text-xs text-muted-foreground">
-                Read-only monitoring until you deliberately select “Clear ECU codes.” Live data
-                availability depends on the vehicle and supported OBD-II PIDs.
+                Read-only monitoring: this interface can retrieve diagnostic codes and live data, but cannot clear codes or command ECU changes. Live data availability depends on the vehicle and supported OBD-II PIDs.
               </p>
             </>
           )}
@@ -276,12 +248,7 @@ export function ScanTool({
         <div className="p-4">
           {tab === "codes" && (
             <div className="space-y-3">
-              {cleared ? (
-                <p className="text-sm text-muted-foreground">
-                  Codes cleared. Note that clearing without repair also erases freeze frame
-                  evidence.
-                </p>
-              ) : codes.length ? (
+              {codes.length ? (
                 codes.map((c) => (
                   <div key={c.code} className="rounded-sm border border-border bg-panel px-4 py-3">
                     <div className="flex items-center justify-between">
@@ -300,41 +267,6 @@ export function ScanTool({
                 </p>
               )}
 
-              {!cleared && codes.length > 0 && (
-                <div>
-                  {confirming ? (
-                    <div className="rounded-sm border border-caution/60 bg-caution/10 p-3">
-                      <p className="text-sm">
-                        Clearing codes erases freeze frame data you may still need. Continue?
-                      </p>
-                      <div className="mt-3 flex gap-2">
-                        <button
-                          onClick={() => {
-                            setCleared(true);
-                            setConfirming(false);
-                          }}
-                          className="rounded-sm bg-destructive px-3 py-1.5 text-xs font-semibold text-destructive-foreground"
-                        >
-                          Clear codes
-                        </button>
-                        <button
-                          onClick={() => setConfirming(false)}
-                          className="rounded-sm border border-border px-3 py-1.5 text-xs"
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <button
-                      onClick={() => setConfirming(true)}
-                      className="rounded-sm border border-border px-3 py-1.5 text-xs text-muted-foreground hover:bg-accent"
-                    >
-                      Clear codes
-                    </button>
-                  )}
-                </div>
-              )}
             </div>
           )}
 
