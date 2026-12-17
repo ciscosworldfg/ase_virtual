@@ -69,7 +69,7 @@ const SLOW_COMMANDS = [
 /** Explicit allowlist: adapter setup and OBD-II read operations only. */
 const READ_ONLY_COMMANDS = new Set(
   [...INIT_COMMANDS, ...FAST_COMMANDS, ...SLOW_COMMANDS, "03", "07"].map((command) =>
-    command.replace(/\\s+/g, "").toUpperCase(),
+    command.replace(/\s+/g, "").toUpperCase(),
   ),
 );
 
@@ -380,7 +380,7 @@ export class Elm327Client {
 
   /** Send only adapter setup or explicitly allowlisted read-only OBD-II commands. */
   async send(command: string) {
-    const normalized = command.replace(/\\s+/g, "").toUpperCase();
+    const normalized = command.replace(/\s+/g, "").toUpperCase();
     if (!READ_ONLY_COMMANDS.has(normalized)) {
       throw new Error(`Blocked non-read-only adapter command: ${normalized || "(empty)"}`);
     }
